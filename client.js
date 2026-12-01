@@ -62,7 +62,6 @@ window.__ModuleLoader__.load({
       "@keyframes dsh-bq-pulse{0%,100%{opacity:.35}50%{opacity:.9}}",
       ".dsh-bq-pop{position:absolute;left:0;bottom:calc(100% + 8px);z-index:40;width:268px;padding:10px 12px 11px;border-radius:10px;background:var(--dsw-alias-bg-module-platform,#fff);border:1px solid var(--dsw-alias-border-l1,rgba(127,127,127,.22));box-shadow:0 8px 24px rgba(0,0,0,.14);color:var(--dsw-alias-label-primary,#1f2329);cursor:default;}",
       ".dsh-bq-pop-note{margin:6px 0 2px;font-size:10.5px;line-height:1.55;color:var(--dsw-alias-label-secondary,#6b7280);word-break:break-all;}",
-      ".dsh-bq-diag{font-size:10px;line-height:1;color:#ff6a00;font-family:ui-monospace,monospace;white-space:nowrap;}",
       ".dsh-bq-pop-actions{display:flex;align-items:center;gap:8px;margin-top:9px;padding-top:8px;border-top:1px dashed var(--dsw-alias-border-l1,rgba(127,127,127,.22));}",
       ".dsh-bq-pop-head{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:7px;}",
       ".dsh-bq-pop-title{display:inline-flex;align-items:center;gap:3px;font-size:11.5px;font-weight:600;color:inherit;text-decoration:none;cursor:pointer;}",
@@ -327,8 +326,6 @@ window.__ModuleLoader__.load({
       const [model, setModel] = React.useState(null);
       // null = 还没问到；[] = 问到了但没有一个 provider 指向百炼套餐。
       const [aliIds, setAliIds] = React.useState(null);
-      // TEMP-DIAG：provider 名单取失败时把错误原文记下来。
-      const [idsError, setIdsError] = React.useState(null);
       const alive = React.useRef(true);
       const generation = React.useRef(0);
       // 只在「鼠标离开 dock 和弹框」后延时收起：两区之间有 8px 空隙，直接收起会闪。
@@ -432,12 +429,9 @@ window.__ModuleLoader__.load({
             const value = await fetchProviderIds();
             if (cancelled) return;
             setAliIds(Array.isArray(value && value.ids) ? value.ids : []);
-          } catch (error) {
-            // 问不到就保持「未知」：这种情况一律不显示（宁可少显示）。
-            if (!cancelled) {
-              setAliIds(null);
-              setIdsError(String((error && error.message) || error));
-            }
+          } catch {
+            // 问不到就保持「未知」；下面的 visible 判定会把这种情况当成「不属于百炼」。
+            if (!cancelled) setAliIds(null);
           }
         };
         fetchIds();
@@ -565,18 +559,7 @@ window.__ModuleLoader__.load({
         setQuota((current) => (current === null ? current : null));
         setOpen(false);
       }, [hidden]);
-      if (hidden) {
-        // TEMP-DIAG：定位「不显示」用，确认后删除。
-        const diag = [
-          "bq",
-          String(sessionId || "nosid").slice(-6),
-          String(provider),
-          aliIds === null ? "ids?" : `ids${aliIds.length}:${aliIds.join("~")}`,
-          dirStatus,
-          idsError === null ? (error === null ? "-" : String(error)) : `E:${idsError}`,
-        ].join("|");
-        return React.createElement("span", { className: "dsh-bq-diag" }, diag);
-      }
+      if (hidden) return null;
 
       const plan = quota && quota.plan ? quota.plan : null;
       const usage = quota && quota.usage ? quota.usage : null;

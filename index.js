@@ -36,7 +36,7 @@ import {
   unwrapGateway,
 } from "./normalize.js";
 
-const USER_AGENT = "dsh-bailian-quota/0.1.5 (+https://github.com/skyrocks/dsh-bailian-quota)";
+const USER_AGENT = "dsh-bailian-quota/0.1.6 (+https://github.com/skyrocks/dsh-bailian-quota)";
 const DEBUG_FILE = "/tmp/dsh-bailian-quota-debug.json";
 const STORE_SCOPE = "dsh-bailian-quota";
 const STORE_ID = "console-token";
@@ -189,26 +189,17 @@ export class BailianQuotaGateway extends TypertRemoteService {
       // 这个方法只用于「要不要显示」，任何失败都不该让客户端抛错——返回空名单即可。
       const value = { fetchedAt: now, ids: [...(this.config.providerIds ?? [])] };
       this.idsCache = { at: now, value };
-      await writeDebug({ at: new Date().toISOString(), call: "providerIds-error", error: String((error && error.message) || error) }).catch(() => {});
       return value;
     }
   }
 
   async collectProviderIds(now) {
-
     const ids = new Set(
       Array.isArray(this.config.providerIds)
         ? this.config.providerIds.filter((id) => typeof id === "string" && id.trim() !== "")
         : [],
     );
-    let settings;
-    try {
-      settings = typeof this.ctx.get === "function" ? this.ctx.get("settings") : undefined;
-    } catch {
-      settings = undefined;
-    }
     // 首选 configEditor：它给的是 profile patch 里的原始 config，一定带 baseURL。
-    const diag = { editor: null, editorError: null, forms: null, formsError: null };
     let editor;
     try {
       editor = typeof this.ctx.get === "function" ? this.ctx.get("configEditor") : undefined;
@@ -217,24 +208,25 @@ export class BailianQuotaGateway extends TypertRemoteService {
     }
     if (editor !== undefined && typeof editor.configuration === "function") {
       try {
-        const rows = editor.configuration();
-        diag.editor = Array.isArray(rows) ? rows.length : -1;
-        for (const id of tokenPlanIdsFromEditor(rows)) ids.add(id);
-      } catch (error) {
-        diag.editorError = String((error && error.message) || error);
+        for (const id of tokenPlanIdsFromEditor(editor.configuration())) ids.add(id);
+      } catch {
+        // 读不到就继续试下一个来源。
       }
     }
-    // 次选 settings.describe()：只含 volatile 字段，某些插件根本没有表单。
+    // 次选 settings.describe()：它只投影 volatile 字段，某些插件整节都不出现，所以只当补充。
+    let settings;
+    try {
+      settings = typeof this.ctx.get === "function" ? this.ctx.get("settings") : undefined;
+    } catch {
+      settings = undefined;
+    }
     if (settings !== undefined && typeof settings.describe === "function") {
       try {
-        const forms = settings.describe();
-        diag.forms = Array.isArray(forms) ? forms.map((row) => row.ns) : -1;
-        for (const id of tokenPlanIdsFromForms(forms)) ids.add(id);
-      } catch (error) {
-        diag.formsError = String((error && error.message) || error);
+        for (const id of tokenPlanIdsFromForms(settings.describe())) ids.add(id);
+      } catch {
+        // 同上。
       }
     }
-    await writeDebug({ at: new Date().toISOString(), call: "providerIds", ids: [...ids], ...diag }).catch(() => {});
     const value = { fetchedAt: now, ids: [...ids] };
     this.idsCache = { at: now, value };
     return value;

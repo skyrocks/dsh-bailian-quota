@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.6] - 2026-12-01
+
+### Changed
+
+- 移除定位问题用的临时诊断代码（客户端那行 `bq|…` 小字、Host 的 provider 名单探针），
+  只保留 README 里写明的 `/tmp/dsh-bailian-quota-debug.json`（读额度时的脱敏结果）。
+- `collectProviderIds()` 拆成两步读取（`configEditor` → `settings.describe()`），任一来源失败都静默跳过。
+
 ## [0.1.5] - 2026-12-01
 
 ### Fixed
