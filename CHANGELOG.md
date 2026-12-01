@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to this project are documented here.
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/).
+
+## [0.1.0] - 2026-12-01
+
+首个发布。
+
+### Added
+
+- 输入框下方常驻显示阿里云百炼 Token Plan 的**本月已用百分比**、进度条与**套餐剩余天数**。
+  数据来自百炼控制台网关的 `tokenplan/personal/api/v2/{usage,subscription,addon/summary}`
+  与 `cs-console.loginInfo`。
+- **内置控制台登录**：本地 `127.0.0.1` 临时回调 + 随机 `state`，打开
+  `console-login?notice=…` 授权页，浏览器点「同意授权 CLI 登录」后自动回填令牌。
+  不依赖安装 `bailian-cli`，也不需要手抄令牌。令牌写入 DSH 凭据服务的 plugin record
+  （`dsh-bailian-quota/console-token`），不出本机、不进浏览器。
+- 悬停浮层：本月进度、套餐编码、剩余天数、重置时间、加购额度、控制台登录态到期；
+  点击 dock 立即刷新；浮层标题链接到百炼控制台。
+- **按 `baseURL` 识别套餐 provider**：Host 读取 `llm-pi-ai` 设置里各 provider 的
+  `baseURL`，命中 `token-plan[.<region>].maas.aliyuncs.com` 即视为百炼套餐；
+  当前会话不是这类 provider 时整条隐藏并停止轮询。另留 `providerIds` 配置兜底。
+- 25 项回归测试（`test/smoke.mjs`）：网关 URL/参数拼装、信封解析、错误分类、
+  字段归一化、登录回调（OPTIONS/POST/state 校验/超时）、Typert 清单与校验器、
+  `baseURL` 判定。
+
+### Notes
+
+- 额度接口只接受控制台登录态，模型 API Key（`sk-sp-…`）打过去返回
+  `BailianGateway.Login.NotLogined`；登录态约 28 小时过期，过期后需重新点一次「一键登录」。
+- Token Plan 只有月度百分比，控制台不暴露绝对 token 总量，插件也不臆造；
+  5 小时 / 1 周额度属于 Coding Plan，本插件不显示。
+- 按用户要求**不提供设置页**：所有交互在 dock 及其悬停浮层内完成。

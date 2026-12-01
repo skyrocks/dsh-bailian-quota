@@ -1,0 +1,15 @@
+# @skyrocks/dsh-bailian-quota 插件行：作为 bundle patch 自动注入 profile 组合。
+# 安装后由 `dsh plugin add` 的 reconcile 步骤登记为 profile layer，无需手改用户层。
+- insert:
+    - id: bailian-quota
+      name: "@skyrocks/dsh-bailian-quota"
+      config:
+        gatewayUrl: https://bailian-cs.console.aliyun.com/cli/api.json
+        loginPage: https://bailian.console.aliyun.com/console-login
+        consoleRegion: cn-beijing
+        consoleSite: domestic
+        timeoutMs: 15000
+        cacheMs: 60000
+        loginTimeoutMs: 300000
+        # 一般留空：插件按 baseURL（token-plan.*.maas.aliyuncs.com）自动识别百炼套餐 provider。
+        providerIds: []

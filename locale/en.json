@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Bailian quota",
+    "description": "Shows Aliyun Bailian Token Plan monthly usage, reset time and remaining plan days under the composer. Built-in console login keeps the token on this machine."
+  }
+}
