@@ -204,9 +204,8 @@ dsh plugin --profile desktop add github:skyrocks/dsh-bailian-quota
 | 状态 | 表现 |
 | --- | --- |
 | 当前会话的 provider `baseURL` 指向 `token-plan.*.maas.aliyuncs.com` | 常驻显示「百炼 月 xx% · 剩余 N 天」 |
-| 其它 provider | 整条隐藏，且停止轮询 |
-| provider 或名单还没就绪，但已经读到过额度 | 先保持显示，等目录校准后再决定 |
-| 名单问不到（host 调用失败） | 读一次数据兜底显示，避免面板永远空白 |
+| 其它 provider（含名单还没读到） | 整条隐藏，且停止轮询 |
+| 模型目录服务整个不存在（判断不了 provider） | 显示（否则插件在该环境等于失效） |
 | 悬停 | 展开详情（本月进度、套餐、重置时间、加购额度、登录态到期） |
 | 点击 | 强制刷新 |
 | 点弹框标题「百炼 Token Plan ↗」 | 新窗口打开百炼控制台 |
@@ -216,6 +215,19 @@ dsh plugin --profile desktop add github:skyrocks/dsh-bailian-quota
 - 轨道全长 = 100%，未使用部分为灰色（半透明灰，明暗主题一致）；
 - 已用部分：`<80%` 绿（`#6bd586`）、`≥80%` 琥珀、`≥90%` `var(--dsw-alias-state-error-primary, #e5484d)`；
 - 百分比文字在阈值前使用次要文字色，达到阈值后跟随琥珀 / 红。
+
+### 怎么判定「这是百炼的会话」
+
+provider 的 id 是添加供应商时**你自己起的名字**（`al-token-plan`、`我的百炼` 都行），所以不能拿名字当常量。真正的依据是 profile 里这个 provider 的 `baseURL`：
+
+1. Host 先读 `configEditor.configuration()`——它给的是 profile patch 里的**原始** config，
+   `providers.<id>.baseURL` 一定在里面；
+2. 读不到就退回 `settings.describe()`（注意：它只投影 volatile / 可热改字段，某些插件整节都不出现，所以只能当补充）；
+3. 仍读不到就用 `Config.providerIds` 兜底；
+4. 结果缓存 60 秒，避免每次心跳都读一遍配置。
+
+客户端拿到名单后，与**当前会话**模型目录里的 `current.provider` 比对；会话 id 取自 dock 槽位传下来的
+`{ session, input }`（即 `session.sessionId`），不是 `props.sessionId`。
 
 ---
 
@@ -233,7 +245,7 @@ dsh plugin --profile desktop add github:skyrocks/dsh-bailian-quota
 
 | 现象 | 可能原因 | 处理 |
 | --- | --- | --- |
-| 输入框下不显示 | 没重启，或当前 provider 不是百炼套餐 | 完全退出重启；确认供应商 Base URL 是 `token-plan.…` |
+| 输入框下不显示 | 没重启，或当前 provider 不是百炼套餐 | 完全退出重启；确认供应商 Base URL 是 `token-plan.…`（判断依据见上一节） |
 | 显示「未登录授权」 | 没授权过，或令牌过期（约 28 小时） | 悬停 → 点「一键登录」，在浏览器里点「同意授权 CLI 登录」 |
 | 点「一键登录」没反应 | 浏览器拦了弹窗 | 弹框里会给一个手动打开授权页的链接 |
 | 授权页一直转圈 / 超时 | 回调端口被防火墙拦，或没在浏览器里点确认 | 5 分钟后重试；确认是本机访问 `127.0.0.1` |
@@ -242,12 +254,22 @@ dsh plugin --profile desktop add github:skyrocks/dsh-bailian-quota
 | 换了个模型后整条消失 | 这是设计：非百炼套餐 provider 不显示 | 切回百炼套餐模型即可 |
 | 自己起的 provider 名字也能显示？ | 是：按 `baseURL` 判断，与名字无关 | 若供应商 Base URL 不是套餐端点，需要加 `providerIds` |
 
+### dock 不显示时按这个顺序查
+
+1. **完全退出并重启**（⌘Q 再打开）。Host 侧 `index.js` 只在应用启动时加载，`⌘R` 只换浏览器 bundle。
+2. 确认当前会话的模型属于那个供应商，且它的 **Base URL 是 `https://token-plan.<region>.maas.aliyuncs.com/...`**。
+   名字随便起都行，判断只看 Base URL。
+3. 看 `/tmp/dsh-bailian-quota-debug.json`：有内容说明 Host 侧取数成功（没登录也会写一条 `hasToken:false`）；
+   完全没有这个文件，说明 Host 插件没跑起来 —— 回到第 1 步，或看 DSH 日志里插件加载报错。
+4. 还不行就看 `~/.dsh/profiles/<profile>/cordis.patch.yml` 里 `llm-pi-ai` 那节的
+   `providers.<你的名字>.baseURL` 是否真的是套餐端点。
+
 ---
 
 ## 开发
 
 ```sh
-node test/smoke.mjs     # 25 项纯逻辑 / 契约 / 登录回调回归
+node test/smoke.mjs     # 29 项纯逻辑 / 契约 / 登录回调 / 回归防护
 node --check client.js  # 浏览器 bundle 语法
 pnpm pack               # 产出 tarball
 ```

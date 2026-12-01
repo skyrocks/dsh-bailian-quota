@@ -161,14 +161,27 @@ For troubleshooting, the host writes the last redacted exchange to
 | State | Behavior |
 | --- | --- |
 | Provider `baseURL` matches `token-plan.*.maas.aliyuncs.com` | Always visible |
-| Any other provider | Hidden, polling stops |
-| Provider/list not ready yet but quota was already read | Stays visible until the directory settles |
-| Provider list unavailable (host call failed) | Reads once and shows as a fallback |
+| Any other provider (including "list not known yet") | Hidden, polling stops |
+| The model-directory service is missing entirely | Visible (otherwise the plugin is dead in that build) |
 | Hover | Details: monthly usage, plan, reset time, add-ons, session expiry |
 | Click | Force refresh |
 | Click the popover title | Opens the Bailian console |
 
 Bar colors: `<80%` green `#6bd586`, `≥80%` amber, `≥90%` the theme error color.
+
+### How the plugin decides "this session is Token Plan"
+
+A provider id is **whatever you typed** when adding the provider, so it can never be a constant.
+The decision is made from the profile's `baseURL`:
+
+1. Host reads `configEditor.configuration()` — the **raw** profile-patch config, which always
+   contains `providers.<id>.baseURL`.
+2. Fallback: `settings.describe()` (it only projects volatile fields, so some plugins never appear).
+3. Last resort: `Config.providerIds`.
+4. The result is cached for 60 s.
+
+The client compares that list with `current.provider` of the **current session** model directory;
+the session id comes from the dock zone props (`{ session, input }` → `session.sessionId`).
 
 ## Compatibility
 
@@ -181,7 +194,7 @@ Bar colors: `<80%` green `#6bd586`, `≥80%` amber, `≥90%` the theme error col
 
 | Symptom | Cause | Fix |
 | --- | --- | --- |
-| Dock missing | Not restarted, or provider is not a Token Plan endpoint | Restart fully; check the provider `baseURL` |
+| Dock missing | Not restarted, or provider is not a Token Plan endpoint | Restart fully (⌘Q); check the provider `baseURL` (see above) |
 | “未登录授权” | Never authorized, or the ~28 h token expired | Hover → “一键登录” → confirm in the browser |
 | “一键登录” seems to do nothing | Popup blocked | The popover offers a manual authorization link |
 | Authorization hangs | Firewall blocked the loopback callback, or consent was not clicked | Retry; make sure the browser can reach `127.0.0.1` |
@@ -191,7 +204,7 @@ Bar colors: `<80%` green `#6bd586`, `≥80%` amber, `≥90%` the theme error col
 ## Development
 
 ```sh
-node test/smoke.mjs     # 25 assertions: pure logic, contracts, login callback
+node test/smoke.mjs     # 29 assertions: pure logic, contracts, login callback, regressions
 node --check client.js  # browser bundle syntax
 pnpm pack               # build a tarball
 ```

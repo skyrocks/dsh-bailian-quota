@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.7] - 2026-12-01
+
+### Changed
+
+- 文档补上判定口径与排查路径：新增「怎么判定『这是百炼的会话』」（`configEditor` →
+  `settings.describe()` → `Config.providerIds`，按 `baseURL` 匹配，缓存 60 秒）和
+  「dock 不显示时按这个顺序查」；显示规则表同步成现在的 fail-closed 行为
+  （名单读不到也隐藏，只有模型目录服务整个缺失时才放行）。中英文 README 同步。
+
 ## [0.1.6] - 2026-12-01
 
 ### Changed

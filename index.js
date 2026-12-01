@@ -36,7 +36,7 @@ import {
   unwrapGateway,
 } from "./normalize.js";
 
-const USER_AGENT = "dsh-bailian-quota/0.1.6 (+https://github.com/skyrocks/dsh-bailian-quota)";
+const USER_AGENT = "dsh-bailian-quota/0.1.7 (+https://github.com/skyrocks/dsh-bailian-quota)";
 const DEBUG_FILE = "/tmp/dsh-bailian-quota-debug.json";
 const STORE_SCOPE = "dsh-bailian-quota";
 const STORE_ID = "console-token";
