@@ -320,7 +320,8 @@ window.__ModuleLoader__.load({
       const [open, setOpen] = React.useState(false);
       const [loginBusy, setLoginBusy] = React.useState(false);
       const [notice, setNotice] = React.useState(null);
-      const [provider, setProvider] = React.useState(undefined);
+      // provider 属于「某个会话」：连着会话 id 一起存，切会话时旧结论立即失效。
+      const [model, setModel] = React.useState(null);
       // null = 还没问到；[] = 问到了但没有一个 provider 指向百炼套餐。
       const [aliIds, setAliIds] = React.useState(null);
       const alive = React.useRef(true);
@@ -335,8 +336,8 @@ window.__ModuleLoader__.load({
         try {
           const value = await readQuota(force);
           if (!alive.current || generation.current !== id) return;
-          // Host 的返回没有 provider 字段：补上当前会话的 provider，登录成功后能立刻显示。
-          setQuota(value && typeof value === "object" ? { ...value, provider } : value);
+          // 打上会话戳：切到别的会话后，这份数据不再算数。
+          setQuota(value && typeof value === "object" ? { ...value, sessionId } : value);
           if (value && value.error) {
             setStatus("error");
             setError(value.error);
@@ -349,7 +350,7 @@ window.__ModuleLoader__.load({
           setStatus("error");
           setError(failure && failure.message ? failure.message : String(failure));
         }
-      }, []);
+      }, [sessionId]);
 
       React.useEffect(() => {
         return () => {
@@ -361,30 +362,44 @@ window.__ModuleLoader__.load({
         };
       }, []);
 
-      // 当前会话选中的模型 provider：非阿里套餐时整条隐藏，也不轮询。
+      // 当前会话选中的模型 provider：非百炼套餐时整条隐藏，也不轮询。
+      // dirStatus 说明「判断依据可不可信」：ready=拿到目录、loading=目录还没好、unavailable=拿不到服务。
       React.useEffect(() => {
         if (!sessionId) {
-          setProvider(undefined);
+          setModel(null);
+          return;
+        }
+        let directories;
+        try {
+          directories = ctxRef === null ? undefined : ctxRef.get("modelDirectories");
+        } catch {
+          directories = undefined;
+        }
+        if (directories === undefined) {
+          setModel({ sessionId, provider: undefined, dirStatus: "unavailable" });
           return;
         }
         let store = null;
         try {
-          const directories = ctxRef === null ? undefined : ctxRef.get("modelDirectories");
-          if (directories !== undefined) store = directories.directoryFor(sessionId).store;
+          store = directories.directoryFor(sessionId).store;
         } catch {
           store = null;
         }
         if (!store) {
-          setProvider(undefined);
+          setModel({ sessionId, provider: undefined, dirStatus: "loading" });
           return;
         }
         const read = () => {
           try {
             const snapshot = store.getSnapshot();
             const current = snapshot && snapshot.current;
-            setProvider(current && typeof current.provider === "string" ? current.provider : undefined);
+            setModel({
+              sessionId,
+              provider: current && typeof current.provider === "string" ? current.provider : undefined,
+              dirStatus: "ready",
+            });
           } catch {
-            setProvider(undefined);
+            setModel({ sessionId, provider: undefined, dirStatus: "loading" });
           }
         };
         read();
@@ -413,13 +428,15 @@ window.__ModuleLoader__.load({
         };
       }, [sessionId]);
 
+      const activeModel = model !== null && model.sessionId === sessionId ? model : null;
+      const provider = activeModel === null ? undefined : activeModel.provider;
+      const dirStatus = activeModel === null ? "loading" : activeModel.dirStatus;
       const isAli = provider !== undefined && provider !== null && aliIds !== null && aliIds.includes(provider);
-      // Host 返回里带 plan/usage 即说明这个会话确实登录过百炼（quota 只在 isAli 时才会被填充）。
-      const hasData = Boolean(quota && (quota.plan || quota.usage));
+      // 只有「模型目录服务整个不存在」时才放行：那种环境根本判断不了 provider，关掉面板等于插件失效。
+      const visible = isAli || dirStatus === "unavailable";
 
       React.useEffect(() => {
-        // 名单还没问到时照常读一次：读不到名单也不能让面板永远空白。
-        if (!isAli && !hasData && aliIds !== null) return;
+        if (!visible) return;
         load(false);
         const timer = ctxRef === null ? undefined : ctxRef.get("timer");
         let stop;
@@ -436,7 +453,7 @@ window.__ModuleLoader__.load({
         return () => {
           if (typeof stop === "function") stop();
         };
-      }, [load, isAli, hasData, aliIds]);
+      }, [load, visible]);
 
       // 登录中：轮询 Host 的回调状态，授权完成后自动刷新一次。
       React.useEffect(() => {
@@ -522,8 +539,8 @@ window.__ModuleLoader__.load({
         }
       };
 
-      // 目录还没就绪、但已经拿到套餐数据时照常显示（等目录出来再校准）。
-      const hidden = !isAli && !(aliIds === null && hasData) && !(provider === undefined && hasData);
+      // 判断不出「当前会话是不是百炼套餐」时就当作不属于：宁可少显示，也不要串到别的会话。
+      const hidden = !visible;
       // 渲染期间不写 state：切到别的模型后由这个 effect 清掉残留数字。
       React.useEffect(() => {
         if (!hidden) return;

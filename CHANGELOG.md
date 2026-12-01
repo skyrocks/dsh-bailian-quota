@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.1] - 2026-12-01
+
+### Fixed
+
+- 切换会话后仍显示上一条「百炼」状态栏：额度数据现在带会话戳，模型 provider 也按会话保管，
+  切到非百炼会话立即隐藏，不再拿上一个会话的结论兜底。
+- 去掉了「provider 未知但有旧数据就放行」的兜底：模型目录尚未就绪时先隐藏，就绪后再判断。
+  （只有整个模型目录服务缺失的环境才放行。）
+
 ## [0.1.0] - 2026-12-01
 
 首个发布。
