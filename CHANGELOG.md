@@ -4,6 +4,14 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.2] - 2026-12-01
+
+### Fixed
+
+- 输入框下方的 dock 拿不到会话 id：slot 传下来的 props 是 `{ session, input }`，会话 id 在
+  `session.sessionId` 上，而不是 `props.sessionId`。之前判不出 provider，`0.1.1` 的严格隐藏
+  因此把条整个藏掉了；现在两种来源都读，并主动 `directory.load()` 一次等模型目录就绪。
+
 ## [0.1.1] - 2026-12-01
 
 ### Fixed

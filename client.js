@@ -312,7 +312,9 @@ window.__ModuleLoader__.load({
     }
 
     function Dock(props) {
-      const sessionId = props && props.sessionId;
+      // composer.dock 的 props 是 zone: { session, input }；会话 id 在 session.sessionId 上。
+      const session = props && props.session;
+      const sessionId = (props && props.sessionId) || (session && (session.sessionId || session.id));
       const [quota, setQuota] = React.useState(null);
       const [status, setStatus] = React.useState("idle");
       const [error, setError] = React.useState(null);
@@ -379,15 +381,25 @@ window.__ModuleLoader__.load({
           setModel({ sessionId, provider: undefined, dirStatus: "unavailable" });
           return;
         }
-        let store = null;
+        let directory = null;
         try {
-          store = directories.directoryFor(sessionId).store;
+          directory = directories.directoryFor(sessionId);
         } catch {
-          store = null;
+          directory = null;
         }
+        const store = directory === null ? null : directory.store;
         if (!store) {
           setModel({ sessionId, provider: undefined, dirStatus: "loading" });
           return;
+        }
+        // 目录可能是懒加载的：快照里 current 还是 null 时主动拉一次（失败就等订阅回调）。
+        if (typeof directory.load === "function") {
+          try {
+            const pending = directory.load();
+            if (pending && typeof pending.catch === "function") pending.catch(() => {});
+          } catch {
+            // 忽略：订阅回调会在拿到目录后重读
+          }
         }
         const read = () => {
           try {
@@ -673,7 +685,7 @@ window.__ModuleLoader__.load({
       slots.inject("conversation.composer.dock", () =>
         slots.register(
           { name: "conversation.composer.dock", id: "bailian-quota-dock", order: 6 },
-          (props) => React.createElement(Dock, { sessionId: props && props.sessionId }),
+          (props) => React.createElement(Dock, props || {}),
         ),
       );
     }
