@@ -4,6 +4,15 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.4] - 2026-12-01
+
+### Fixed
+
+- `0.1.3` 换用 `settings.describe()` 仍然读不到 provider 名单：`describe()` 只投影
+  volatile（可热改）字段，没有表单的插件整节都不出现。现在首选 `configEditor.configuration()`
+  读 profile patch 里的**原始** config（`override`/`inherited`），`settings.describe()` 降为次选，
+  `Config.providerIds` 仍是最后的兜底。
+
 ## [0.1.3] - 2026-12-01
 
 ### Fixed

@@ -11,6 +11,7 @@ import {
   isTokenPlanBaseUrl,
   normalizeCallback,
   regionOf,
+  tokenPlanIdsFromEditor,
   tokenPlanIdsFromForms,
 } from "../config.js";
 import {
@@ -90,6 +91,30 @@ test("normalizeCallback 只收有 token 的回调", () => {
   assert.equal(payload.switchAgent, "10936714");
   assert.equal(payload.workspaceId, "llm-x");
   assert.equal(typeof payload.capturedAt, "number");
+});
+
+test("tokenPlanIdsFromEditor 从原始 config 取（override + inherited）", () => {
+  const rows = [
+    { entry: { id: "llm-pi-ai" }, inherited: { apiKeyEnv: "X" }, override: {} },
+    {
+      entry: { id: "llm-pi-ai" },
+      inherited: {},
+      override: {
+        providers: {
+          "al-token-plan": { baseURL: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1" },
+          "opencode-go": { baseURL: "https://opencode.ai/zen/v1" },
+        },
+      },
+    },
+    {
+      entry: { id: "other" },
+      inherited: { providers: { "我起的名字": { baseURL: "https://token-plan.eu-west-1.maas.aliyuncs.com/v1" } } },
+      override: {},
+    },
+    null,
+  ];
+  assert.deepEqual(tokenPlanIdsFromEditor(rows), ["al-token-plan", "我起的名字"]);
+  assert.deepEqual(tokenPlanIdsFromEditor(undefined), []);
 });
 
 test("tokenPlanIdsFromForms 只收 token-plan 端点的 provider", () => {

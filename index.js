@@ -23,6 +23,7 @@ import {
   buildGatewayUrl,
   buildParams,
   regionOf,
+  tokenPlanIdsFromEditor,
   tokenPlanIdsFromForms,
 } from "./config.js";
 import { LoginSession } from "./login.js";
@@ -35,7 +36,7 @@ import {
   unwrapGateway,
 } from "./normalize.js";
 
-const USER_AGENT = "dsh-bailian-quota/0.1.3 (+https://github.com/skyrocks/dsh-bailian-quota)";
+const USER_AGENT = "dsh-bailian-quota/0.1.4 (+https://github.com/skyrocks/dsh-bailian-quota)";
 const DEBUG_FILE = "/tmp/dsh-bailian-quota-debug.json";
 const STORE_SCOPE = "dsh-bailian-quota";
 const STORE_ID = "console-token";
@@ -75,8 +76,8 @@ export class BailianQuotaGateway extends TypertRemoteService {
     super(ctx, "bailianQuota");
     this.settings = undefined;
     this.idsCache = null;
-    // settings 服务按 profile 里每个插件的 Config 提供 describe()：这里只想读 llm-pi-ai 的 providers，
-    // 拿它来判断「哪些 provider 指向百炼套餐端点」。服务可能比本插件晚就绪，用 inject 等它。
+    // settings 服务可能比本插件晚就绪，用 inject 等它；configEditor 则按需 ctx.get。
+    // 两者都只用来回答一件事：哪些 provider 的 baseURL 指向百炼套餐端点。
     this.ctx.inject(["settings"], (sctx) => {
       this.settings = sctx.settings;
     });
@@ -197,13 +198,34 @@ export class BailianQuotaGateway extends TypertRemoteService {
         settings = undefined;
       }
     }
-    if (settings !== undefined && typeof settings.describe === "function") {
+    // 首选 configEditor：它给的是 profile patch 里的原始 config，一定带 baseURL。
+    const diag = { editor: null, editorError: null, forms: null, formsError: null };
+    let editor;
+    try {
+      editor = typeof this.ctx.get === "function" ? this.ctx.get("configEditor") : undefined;
+    } catch {
+      editor = undefined;
+    }
+    if (editor !== undefined && typeof editor.configuration === "function") {
       try {
-        for (const id of tokenPlanIdsFromForms(settings.describe())) ids.add(id);
-      } catch {
-        // describe() 读不到（插件配置非法等）就退回配置里的兜底名单。
+        const rows = editor.configuration();
+        diag.editor = Array.isArray(rows) ? rows.length : -1;
+        for (const id of tokenPlanIdsFromEditor(rows)) ids.add(id);
+      } catch (error) {
+        diag.editorError = String((error && error.message) || error);
       }
     }
+    // 次选 settings.describe()：只含 volatile 字段，某些插件根本没有表单。
+    if (settings !== undefined && typeof settings.describe === "function") {
+      try {
+        const forms = settings.describe();
+        diag.forms = Array.isArray(forms) ? forms.map((row) => row.ns) : -1;
+        for (const id of tokenPlanIdsFromForms(forms)) ids.add(id);
+      } catch (error) {
+        diag.formsError = String((error && error.message) || error);
+      }
+    }
+    await writeDebug({ at: new Date().toISOString(), call: "providerIds", ids: [...ids], ...diag }).catch(() => {});
     const value = { fetchedAt: now, ids: [...ids] };
     this.idsCache = { at: now, value };
     return value;

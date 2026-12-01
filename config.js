@@ -107,6 +107,47 @@ export function isTokenPlanBaseUrl(url) {
 }
 
 /**
+ * 从一个 Config 形状的对象里挑出「指向百炼套餐端点」的 provider id。
+ *
+ * @param {unknown} value - 任意含 `providers.<id>.baseURL` 的对象。
+ * @returns {string[]} 命中的 provider id。
+ */
+export function tokenPlanIdsFromConfig(value) {
+  const providers =
+    value !== null && typeof value === "object" && value.providers !== null && typeof value.providers === "object"
+      ? value.providers
+      : null;
+  if (providers === null) return [];
+  const ids = [];
+  for (const [id, profile] of Object.entries(providers)) {
+    if (profile !== null && typeof profile === "object" && isTokenPlanBaseUrl(profile.baseURL)) ids.push(id);
+  }
+  return ids;
+}
+
+/**
+ * 从 configEditor.configuration() 的行里挑出百炼套餐 provider id。
+ *
+ * 这是首选来源：`override`/`inherited` 是 profile patch 里的**原始 config**，
+ * 不经 settings 表单投影，所以一定带着 baseURL。
+ *
+ * @param {unknown} rows - configuration() 的返回值 `[{entry, inherited, override}]`。
+ * @returns {string[]} 命中的 provider id（去重、保持出现顺序）。
+ */
+export function tokenPlanIdsFromEditor(rows) {
+  const ids = [];
+  const push = (list) => {
+    for (const id of list) if (!ids.includes(id)) ids.push(id);
+  };
+  for (const row of Array.isArray(rows) ? rows : []) {
+    if (row === null || typeof row !== "object") continue;
+    push(tokenPlanIdsFromConfig(row.override));
+    push(tokenPlanIdsFromConfig(row.inherited));
+  }
+  return ids;
+}
+
+/**
  * 从 settings.describe() 的表单里挑出「指向百炼套餐端点」的 provider id。
  *
  * DSH 0.2 的 settings 服务按 profile 里每个插件的 Config 提供表单：
