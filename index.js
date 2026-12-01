@@ -36,7 +36,7 @@ import {
   unwrapGateway,
 } from "./normalize.js";
 
-const USER_AGENT = "dsh-bailian-quota/0.1.4 (+https://github.com/skyrocks/dsh-bailian-quota)";
+const USER_AGENT = "dsh-bailian-quota/0.1.5 (+https://github.com/skyrocks/dsh-bailian-quota)";
 const DEBUG_FILE = "/tmp/dsh-bailian-quota-debug.json";
 const STORE_SCOPE = "dsh-bailian-quota";
 const STORE_ID = "console-token";
@@ -74,13 +74,12 @@ export class BailianQuotaGateway extends TypertRemoteService {
 
   constructor(ctx, config) {
     super(ctx, "bailianQuota");
-    this.settings = undefined;
+    this.config = config ?? {};
+    this.cache = null;
+    this.inflight = null;
+    this.session = null;
+    this.store = null;
     this.idsCache = null;
-    // settings 服务可能比本插件晚就绪，用 inject 等它；configEditor 则按需 ctx.get。
-    // 两者都只用来回答一件事：哪些 provider 的 baseURL 指向百炼套餐端点。
-    this.ctx.inject(["settings"], (sctx) => {
-      this.settings = sctx.settings;
-    });
   }
 
   /** 凭据服务；不可用时返回 null（此时只能手动粘贴到配置里）。 */
@@ -184,19 +183,29 @@ export class BailianQuotaGateway extends TypertRemoteService {
   async providerIds() {
     const now = Date.now();
     if (this.idsCache !== null && now - this.idsCache.at < PROVIDER_IDS_CACHE_MS) return this.idsCache.value;
+    try {
+      return await this.collectProviderIds(now);
+    } catch (error) {
+      // 这个方法只用于「要不要显示」，任何失败都不该让客户端抛错——返回空名单即可。
+      const value = { fetchedAt: now, ids: [...(this.config.providerIds ?? [])] };
+      this.idsCache = { at: now, value };
+      await writeDebug({ at: new Date().toISOString(), call: "providerIds-error", error: String((error && error.message) || error) }).catch(() => {});
+      return value;
+    }
+  }
+
+  async collectProviderIds(now) {
 
     const ids = new Set(
       Array.isArray(this.config.providerIds)
         ? this.config.providerIds.filter((id) => typeof id === "string" && id.trim() !== "")
         : [],
     );
-    let settings = this.settings;
-    if (settings === undefined) {
-      try {
-        settings = typeof this.ctx.get === "function" ? this.ctx.get("settings") : undefined;
-      } catch {
-        settings = undefined;
-      }
+    let settings;
+    try {
+      settings = typeof this.ctx.get === "function" ? this.ctx.get("settings") : undefined;
+    } catch {
+      settings = undefined;
     }
     // 首选 configEditor：它给的是 profile patch 里的原始 config，一定带 baseURL。
     const diag = { editor: null, editorError: null, forms: null, formsError: null };

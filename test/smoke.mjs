@@ -24,6 +24,7 @@ import {
   toNumber,
   unwrapGateway,
 } from "../normalize.js";
+import { readFileSync } from "node:fs";
 import { LoginSession } from "../login.js";
 import { TYPERT } from "../typert.host.js";
 
@@ -294,6 +295,20 @@ test("LoginSession 超时后 reject 且状态为 expired", async () => {
   await assert.rejects(() => session.capture);
   assert.equal(session.snapshot.state, "expired");
   assert.equal(session.snapshot.error, "login-timeout");
+});
+
+// ---------- 回归防护 ----------
+test("index.js 构造器把实例字段都初始化了（0.1.3 事故回归）", () => {
+  const source = readFileSync(new URL("../index.js", import.meta.url), "utf8");
+  const start = source.indexOf("constructor(ctx, config) {");
+  assert.ok(start > 0, "没找到 constructor");
+  const body = source.slice(start, source.indexOf("\n  }", start));
+  for (const field of ["config", "cache", "inflight", "session", "store"]) {
+    assert.ok(
+      body.includes(`this.${field} =`),
+      `构造器漏了 this.${field}：服务一半是 undefined 会让整个插件失效`,
+    );
+  }
 });
 
 // ---------- typert 清单 ----------

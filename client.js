@@ -327,6 +327,8 @@ window.__ModuleLoader__.load({
       const [model, setModel] = React.useState(null);
       // null = 还没问到；[] = 问到了但没有一个 provider 指向百炼套餐。
       const [aliIds, setAliIds] = React.useState(null);
+      // TEMP-DIAG：provider 名单取失败时把错误原文记下来。
+      const [idsError, setIdsError] = React.useState(null);
       const alive = React.useRef(true);
       const generation = React.useRef(0);
       // 只在「鼠标离开 dock 和弹框」后延时收起：两区之间有 8px 空隙，直接收起会闪。
@@ -430,9 +432,12 @@ window.__ModuleLoader__.load({
             const value = await fetchProviderIds();
             if (cancelled) return;
             setAliIds(Array.isArray(value && value.ids) ? value.ids : []);
-          } catch {
-            // 问不到就保持「未知」，交给 hasData 兜底，别把用户的面板关掉。
-            if (!cancelled) setAliIds(null);
+          } catch (error) {
+            // 问不到就保持「未知」：这种情况一律不显示（宁可少显示）。
+            if (!cancelled) {
+              setAliIds(null);
+              setIdsError(String((error && error.message) || error));
+            }
           }
         };
         fetchIds();
@@ -568,7 +573,7 @@ window.__ModuleLoader__.load({
           String(provider),
           aliIds === null ? "ids?" : `ids${aliIds.length}:${aliIds.join("~")}`,
           dirStatus,
-          error === null ? "-" : String(error),
+          idsError === null ? (error === null ? "-" : String(error)) : `E:${idsError}`,
         ].join("|");
         return React.createElement("span", { className: "dsh-bq-diag" }, diag);
       }

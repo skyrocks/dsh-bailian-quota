@@ -4,6 +4,16 @@ All notable changes to this project are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [0.1.5] - 2026-12-01
+
+### Fixed
+
+- **0.1.3 起整个插件失效**：改动构造器时误删了 `this.config` / `this.cache` / `this.inflight` /
+  `this.session` / `this.store` 的初始化，`providerIds()` 读 `this.config.providerIds` 直接抛
+  `Cannot read properties of undefined`，`read()` 也拿不到凭据服务，客户端于是显示「未知」并隐藏 dock。
+  已恢复这些字段，并加了回归测试（构造器必须初始化这 5 个字段）。
+- `providerIds()` 现在任何失败都返回空名单而不是抛错，避免因检测失败让 dock 整条消失。
+
 ## [0.1.4] - 2026-12-01
 
 ### Fixed
