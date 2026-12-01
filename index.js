@@ -22,8 +22,8 @@ import {
   SUBSCRIPTION_PAGE,
   buildGatewayUrl,
   buildParams,
-  isTokenPlanBaseUrl,
   regionOf,
+  tokenPlanIdsFromForms,
 } from "./config.js";
 import { LoginSession } from "./login.js";
 import {
@@ -35,11 +35,13 @@ import {
   unwrapGateway,
 } from "./normalize.js";
 
-const USER_AGENT = "dsh-bailian-quota/0.1.0 (+https://github.com/skyrocks/dsh-bailian-quota)";
+const USER_AGENT = "dsh-bailian-quota/0.1.3 (+https://github.com/skyrocks/dsh-bailian-quota)";
 const DEBUG_FILE = "/tmp/dsh-bailian-quota-debug.json";
 const STORE_SCOPE = "dsh-bailian-quota";
 const STORE_ID = "console-token";
 const STORE_KEY = credentialKey(STORE_SCOPE, STORE_ID);
+/** provider 名单的缓存时长：settings 变化不频繁，没必要每次 RPC 都 describe 一遍。 */
+const PROVIDER_IDS_CACHE_MS = 60 * 1000;
 
 async function writeDebug(data) {
   try {
@@ -71,11 +73,13 @@ export class BailianQuotaGateway extends TypertRemoteService {
 
   constructor(ctx, config) {
     super(ctx, "bailianQuota");
-    this.config = config ?? {};
-    this.cache = null;
-    this.inflight = null;
-    this.session = null;
-    this.store = null;
+    this.settings = undefined;
+    this.idsCache = null;
+    // settings 服务按 profile 里每个插件的 Config 提供 describe()：这里只想读 llm-pi-ai 的 providers，
+    // 拿它来判断「哪些 provider 指向百炼套餐端点」。服务可能比本插件晚就绪，用 inject 等它。
+    this.ctx.inject(["settings"], (sctx) => {
+      this.settings = sctx.settings;
+    });
   }
 
   /** 凭据服务；不可用时返回 null（此时只能手动粘贴到配置里）。 */
@@ -177,32 +181,32 @@ export class BailianQuotaGateway extends TypertRemoteService {
    * 读不到 llm-pi-ai 设置时退回 Config.providerIds。
    */
   async providerIds() {
+    const now = Date.now();
+    if (this.idsCache !== null && now - this.idsCache.at < PROVIDER_IDS_CACHE_MS) return this.idsCache.value;
+
     const ids = new Set(
       Array.isArray(this.config.providerIds)
         ? this.config.providerIds.filter((id) => typeof id === "string" && id.trim() !== "")
         : [],
     );
-    let settings;
-    try {
-      settings = typeof this.ctx.get === "function" ? this.ctx.get("settings") : undefined;
-    } catch {
-      settings = undefined;
-    }
-    if (settings !== undefined && typeof settings.get === "function") {
+    let settings = this.settings;
+    if (settings === undefined) {
       try {
-        const section = settings.get("llm-pi-ai");
-        const providers =
-          section !== null && typeof section === "object" && section.providers !== null && typeof section.providers === "object"
-            ? section.providers
-            : {};
-        for (const [id, profile] of Object.entries(providers)) {
-          if (profile !== null && typeof profile === "object" && isTokenPlanBaseUrl(profile.baseURL)) ids.add(id);
-        }
+        settings = typeof this.ctx.get === "function" ? this.ctx.get("settings") : undefined;
       } catch {
-        // 设置服务读不到就只用配置里的兜底名单。
+        settings = undefined;
       }
     }
-    return { fetchedAt: Date.now(), ids: [...ids] };
+    if (settings !== undefined && typeof settings.describe === "function") {
+      try {
+        for (const id of tokenPlanIdsFromForms(settings.describe())) ids.add(id);
+      } catch {
+        // describe() 读不到（插件配置非法等）就退回配置里的兜底名单。
+      }
+    }
+    const value = { fetchedAt: now, ids: [...ids] };
+    this.idsCache = { at: now, value };
+    return value;
   }
 
   async read() {

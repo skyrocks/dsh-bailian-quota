@@ -11,6 +11,7 @@ import {
   isTokenPlanBaseUrl,
   normalizeCallback,
   regionOf,
+  tokenPlanIdsFromForms,
 } from "../config.js";
 import {
   classifyGatewayError,
@@ -89,6 +90,33 @@ test("normalizeCallback 只收有 token 的回调", () => {
   assert.equal(payload.switchAgent, "10936714");
   assert.equal(payload.workspaceId, "llm-x");
   assert.equal(typeof payload.capturedAt, "number");
+});
+
+test("tokenPlanIdsFromForms 只收 token-plan 端点的 provider", () => {
+  const forms = [
+    { ns: "ui-chat", value: { transcriptView: "detailed" } },
+    {
+      ns: "llm-pi-ai",
+      value: {
+        providers: {
+          "al-token-plan": { baseURL: "https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1" },
+          "自起的名字": { baseURL: "https://token-plan.us-east-1.maas.aliyuncs.com/v1" },
+          "opencode-go": { baseURL: "https://opencode.ai/zen/v1" },
+          "deepseek-official": { baseURL: "https://api.deepseek.com" },
+          broken: null,
+        },
+      },
+    },
+    { ns: "llm-legacy", value: null },
+    null,
+  ];
+  assert.deepEqual(tokenPlanIdsFromForms(forms), ["al-token-plan", "自起的名字"]);
+});
+
+test("tokenPlanIdsFromForms 兼容非数组/空输入", () => {
+  assert.deepEqual(tokenPlanIdsFromForms(undefined), []);
+  assert.deepEqual(tokenPlanIdsFromForms([]), []);
+  assert.deepEqual(tokenPlanIdsFromForms([{ ns: "llm-pi-ai", value: { providers: {} } }]), []);
 });
 
 // ---------- normalize ----------

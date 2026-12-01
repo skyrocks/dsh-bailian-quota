@@ -1,6 +1,6 @@
 {
   "name": "@skyrocks/dsh-bailian-quota",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "DeepSeek Harness plugin: 阿里云百炼 Token Plan 月额度常驻输入框下方，内置控制台一键登录",
   "license": "MIT",
   "type": "module",

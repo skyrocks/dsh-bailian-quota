@@ -106,6 +106,31 @@ export function isTokenPlanBaseUrl(url) {
   }
 }
 
+/**
+ * 从 settings.describe() 的表单里挑出「指向百炼套餐端点」的 provider id。
+ *
+ * DSH 0.2 的 settings 服务按 profile 里每个插件的 Config 提供表单：
+ * `[{ns, value, ...}]`。这里不写死某一节的 ns，而是按形状扫
+ * `value.providers.<id>.baseURL`，只认 token-plan 端点。
+ *
+ * @param {unknown} forms - settings.describe() 的返回值。
+ * @returns {string[]} 命中的 provider id（去重、保持出现顺序）。
+ */
+export function tokenPlanIdsFromForms(forms) {
+  const ids = [];
+  for (const row of Array.isArray(forms) ? forms : []) {
+    const value = row !== null && typeof row === "object" && row.value !== null && typeof row.value === "object" ? row.value : null;
+    const providers = value !== null && value.providers !== null && typeof value.providers === "object" ? value.providers : null;
+    if (providers === null) continue;
+    for (const [id, profile] of Object.entries(providers)) {
+      if (profile !== null && typeof profile === "object" && isTokenPlanBaseUrl(profile.baseURL) && !ids.includes(id)) {
+        ids.push(id);
+      }
+    }
+  }
+  return ids;
+}
+
 export function regionOf(options) {
   const region = typeof options?.consoleRegion === "string" ? options.consoleRegion.trim() : "";
   return region === "" ? "cn-beijing" : region;
